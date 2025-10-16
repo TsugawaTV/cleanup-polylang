@@ -1,0 +1,116 @@
+<?php
+/**
+ * Polylang完全削除スクリプト
+ * 
+ * 使い方:
+ * 1. このファイルをWordPressルートディレクトリに配置
+ * 2. ブラウザで https://yoursite.com/cleanup-polylang.php にアクセス
+ * 3. 完了後、このファイルを削除
+ */
+
+// WordPressを読み込む
+require_once('wp-load.php');
+
+// 管理者のみ実行可能
+if (!current_user_can('manage_options')) {
+    die('Permission denied');
+}
+
+// 確認パラメータ
+if (!isset($_GET['confirm']) || $_GET['confirm'] !== 'yes') {
+    ?>
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <title>Polylang Cleanup</title>
+        <style>
+            body { font-family: sans-serif; max-width: 800px; margin: 50px auto; padding: 20px; }
+            .warning { background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; }
+            .button { display: inline-block; background: #dc3545; color: white; padding: 10px 20px; 
+                      text-decoration: none; border-radius: 5px; }
+            .button:hover { background: #c82333; }
+        </style>
+    </head>
+    <body>
+        <h1>⚠️ Polylang 完全削除</h1>
+        <div class="warning">
+            <strong>警告:</strong> この操作はPolylangに関連する全てのデータベース設定を削除します。
+            <br>実行前に必ずデータベースのバックアップを取ってください。
+        </div>
+        <h2>削除される項目:</h2>
+        <ul>
+            <li>Polylang関連のオプション</li>
+            <li>言語メタデータ</li>
+            <li>翻訳リンク</li>
+        </ul>
+        <p>
+            <a href="?confirm=yes" class="button" onclick="return confirm('本当に実行しますか?')">
+                実行する
+            </a>
+        </p>
+    </body>
+    </html>
+    <?php
+    exit;
+}
+
+// 実行
+global $wpdb;
+
+echo '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Cleanup Progress</title></head><body>';
+echo '<h1>Polylang クリーンアップ中...</h1><pre>';
+
+// 1. オプションテーブルをクリーンアップ
+echo "1. オプションテーブルをクリーンアップ中...\n";
+$deleted_options = $wpdb->query(
+    "DELETE FROM {$wpdb->options} 
+     WHERE option_name LIKE '%polylang%' 
+     OR option_name LIKE '%pll_%'"
+);
+echo "   削除されたオプション: {$deleted_options}\n\n";
+
+// 2. メタデータをクリーンアップ
+echo "2. メタデータをクリーンアップ中...\n";
+$deleted_postmeta = $wpdb->query(
+    "DELETE FROM {$wpdb->postmeta} 
+     WHERE meta_key LIKE '%polylang%' 
+     OR meta_key LIKE '%pll_%'
+     OR meta_key = '_translations'"
+);
+echo "   削除された投稿メタ: {$deleted_postmeta}\n\n";
+
+// 3. タクソノミーをクリーンアップ
+echo "3. 言語タクソノミーをクリーンアップ中...\n";
+$deleted_terms = $wpdb->query(
+    "DELETE t, tt FROM {$wpdb->terms} t
+     INNER JOIN {$wpdb->term_taxonomy} tt ON t.term_id = tt.term_id
+     WHERE tt.taxonomy IN ('language', 'term_language', 'post_translations')"
+);
+echo "   削除されたターム: {$deleted_terms}\n\n";
+
+// 4. トランジェントをクリーンアップ
+echo "4. トランジェントをクリーンアップ中...\n";
+$deleted_transients = $wpdb->query(
+    "DELETE FROM {$wpdb->options} 
+     WHERE option_name LIKE '_transient_pll_%' 
+     OR option_name LIKE '_transient_timeout_pll_%'"
+);
+echo "   削除されたトランジェント: {$deleted_transients}\n\n";
+
+// 5. キャッシュをクリア
+echo "5. キャッシュをクリア中...\n";
+wp_cache_flush();
+echo "   完了\n\n";
+
+echo "</pre>";
+echo '<h2 style="color: green;">✅ クリーンアップ完了!</h2>';
+echo '<p><strong>次のステップ:</strong></p>';
+echo '<ol>';
+echo '<li>このファイル(cleanup-polylang.php)を削除してください</li>';
+echo '<li>全てのキャッシュプラグインをクリアしてください</li>';
+echo '<li>ブラウザのキャッシュもクリアしてください</li>';
+echo '<li><a href="' . admin_url() . '">管理画面に戻る</a></li>';
+echo '</ol>';
+echo '</body></html>';
+?>
